@@ -100,7 +100,7 @@ def GetMetadata(media, movie, error_log, id):
     # gather any manually specified source ids
     foundID,wantedID = {},{}
     for check in forcedID.keys():
-      foundID[check]=anime.get(check,"")
+      foundID[check]=anime.get(check,"").strip()  # strip whitespace: anime-lists has entries like tvdbid="337936 " that otherwise fail guid matching and isdigit() checks
       wantedID[check]=True if foundID[check] == forcedID[check] and forcedID[check] != '' else False
 
     # if this row matches our specified source-id
@@ -212,7 +212,7 @@ def GetMetadata(media, movie, error_log, id):
   ### Update collection/studio
   TVDB_collection, title, studio = [], '', ''
   for anime in AniDBTVDBMapFull.iter('anime') if AniDBTVDBMapFull is not None and TVDB_winner.isdigit() else []:
-    if anime.get('tvdbid',  "") == TVDB_winner:
+    if anime.get('tvdbid',  "").strip() == TVDB_winner:
       TVDB_collection.append(anime.get("anidbid", ""))
       if anime_core(anime)[3]:  #[3]==is_primary_series
         title = AniDB.GetAniDBTitle(AniDB.AniDBTitlesDB.xpath('/animetitles/anime[@aid="{}"]/title'.format(anime.get("anidbid", ""))))[0]  #returns [title, main, language_rank]
