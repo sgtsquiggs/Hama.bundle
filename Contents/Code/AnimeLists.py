@@ -71,10 +71,12 @@ def GetMetadata(media, movie, error_log, id):
   AniDB_id                       = id if source.startswith('anidb') else ""
   TVDB_id                        = id if source.startswith( 'tvdb') else ""
   TMDB_id                        = id if source.startswith('tmdb') else ""
+  TSDB_id                        = id if source.startswith('tsdb') else ""
   IMDB_id                        = id if source.startswith('imdb') else ""
   AniDBid                        = ""
   TVDBid                         = ""
   TMDBid                         = ""
+  TMDBtv                         = ""
   IMDBid                         = ""
   tvdb_numbering                 = True if not movie and (TVDB_id or AniDB_id and max(map(int, media.seasons.keys()))>1) else False
 
@@ -95,7 +97,7 @@ def GetMetadata(media, movie, error_log, id):
     return defaulttvdbseason, episodeoffset, s1_mapping_count, is_primary_series
 
   Log.Info("--- AniDBTVDBMap ---".ljust(157, '-'))
-  forcedID={'anidbid':AniDB_id,'tvdbid':TVDB_id,'tmdbid':TMDB_id,'imdbid':IMDB_id}
+  forcedID={'anidbid':AniDB_id,'tvdbid':TVDB_id,'tmdbid':TMDB_id,'tmdbtv':TSDB_id,'imdbid':IMDB_id}  # tsdb-xxx guids match the anime-lists 'tmdbtv' attribute (TMDB tv ids are a separate id space from TMDB movie ids)
   for anime in AniDBTVDBMapFull.iter('anime') if AniDBTVDBMapFull is not None else []:
     # gather any manually specified source ids
     foundID,wantedID = {},{}
@@ -106,7 +108,7 @@ def GetMetadata(media, movie, error_log, id):
     # if this row matches our specified source-id
     if True in wantedID.values():
       # save the found values for later use in other GetMetadata that dont depend on AniDB etc.
-      IMDBid,TMDBid,TVDBid,AniDBid = foundID['imdbid'], foundID['tmdbid'],foundID['tvdbid'],foundID['anidbid']
+      IMDBid,TMDBid,TMDBtv,TVDBid,AniDBid = foundID['imdbid'], foundID['tmdbid'],foundID['tmdbtv'],foundID['tvdbid'],foundID['anidbid']
       # use the old check to decide whether to proceed
       if TVDBid == '' and AniDBid == '': continue
     # nothing found, skip
@@ -122,10 +124,11 @@ def GetMetadata(media, movie, error_log, id):
       TMDBid, IMDBid, GetXml(anime, 'name')))
     
     ### AniDB/TMDB/IMDB numbered series ###
-    if AniDB_id or TMDB_id or IMDB_id:
+    if AniDB_id or TMDB_id or TSDB_id or IMDB_id:
       AniDB_id2 = AniDBid  # Needs to be set if TMDB/IMDB
       TVDB_id2  = TVDBid
       SaveDict(TMDBid,                                                 mappingList, 'tmdbid'             )
+      SaveDict(TMDBtv,                                                 mappingList, 'tmdbtv'             )
       SaveDict(IMDBid,                                                 mappingList, 'imdbid'             )
       SaveDict(defaulttvdbseason,                                      mappingList, 'defaulttvdbseason'  )
       SaveDict(True if anime.get('defaulttvdbseason')=='a' else False, mappingList, 'defaulttvdbseason_a')
@@ -141,6 +144,7 @@ def GetMetadata(media, movie, error_log, id):
     if (TVDB_id or not movie and max(map(int, media.seasons.keys()))>1 and AniDB_id=='') and TVDBid.isdigit() and is_primary_series:
       AniDB_id2 = AniDBid
       SaveDict(TMDBid,                                                 mappingList, 'tmdbid'             )
+      SaveDict(TMDBtv,                                                 mappingList, 'tmdbtv'             )
       SaveDict(IMDBid,                                                 mappingList, 'imdbid'             )
       SaveDict(defaulttvdbseason,                                      mappingList, 'defaulttvdbseason'  )
       SaveDict(True if anime.get('defaulttvdbseason')=='a' else False, mappingList, 'defaulttvdbseason_a')
@@ -151,6 +155,7 @@ def GetMetadata(media, movie, error_log, id):
     
     ### TheTVDB ###
     if TVDBid.isdigit():
+      SaveDict(TMDBtv, mappingList, 'tmdbtv')  # anime-lists TMDB tv id: empty on movie/special rows so only the series row writes it
       SaveDict(episodeoffset, mappingList, 'TVDB', 's-1' if defaulttvdbseason == '0' and s1_mapping_count >= 1 else 's'+defaulttvdbseason, AniDBid)  #mappingList['TVDB'][s1][anidbid]=episodeoffset
       SaveDict({'min': defaulttvdbseason, 'max': defaulttvdbseason}, mappingList, 'season_map', AniDBid)  # Set the min/max season to the 'defaulttvdbseason'
       if source=="tvdb6" and int(episodeoffset)>0:  SaveDict({'min': '0', 'max': '0'}, mappingList, 'season_map', AniDBid)  # Force series as special if not starting the TVDB season
@@ -183,7 +188,7 @@ def GetMetadata(media, movie, error_log, id):
       Log.Info('"anime-list TVDBid missing.htm" log added as tvdb serie id missing in mapping file: "{}"'.format("None" if TVDBid is None else TVDBid))
         
     # guid need 1 entry only, not an TheTVDB numbered serie with anidb guid
-    if (AniDB_id or TMDB_id or IMDB_id) and (movie or max(map(int, media.seasons.keys()))<=1):  break
+    if (AniDB_id or TMDB_id or TSDB_id or IMDB_id) and (movie or max(map(int, media.seasons.keys()))<=1):  break
       
   else:
     # Loop has gone through all entries. This only happens when the exact entry is not found or a TVDB entry that needs to loop through all.
@@ -191,7 +196,7 @@ def GetMetadata(media, movie, error_log, id):
       Log.Info("ERROR: Could not find %s: %s" % (source, id) )
       if AniDB_id != "": error_log['anime-list AniDBid missing'].append("AniDBid: " + common.WEB_LINK % (common.ANIDB_SERIE_URL + AniDB_id, AniDB_id))
       # Reset the variables used for matching so it does not just keep the value of the last entry in the loop
-      IMDBid,TMDBid,TVDBid,AniDBid = '','','',''
+      IMDBid,TMDBid,TMDBtv,TVDBid,AniDBid = '','','','',''
   
   AniDB_winner = AniDB_id or AniDB_id2
   TVDB_winner  = TVDB_id  or TVDB_id2

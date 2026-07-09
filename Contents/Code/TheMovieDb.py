@@ -12,6 +12,7 @@ from common import Log, DictString, Dict, SaveDict # Direct import of heavily us
 TMDB_API_KEY                = '7f4a0bd0bd3315bb832e17feda70b5cd'
 TMDB_MOVIE_SEARCH           = 'https://api.tmdb.org/3/search/movie?api_key=%s&query={query}&year=&language=en&include_adult=true' % TMDB_API_KEY
 TMDB_MOVIE_SEARCH_BY_TMDBID = 'https://api.tmdb.org/3/movie/{id}?api_key=%s&append_to_response=releases,credits,trailers,external_ids&language=en' % TMDB_API_KEY  # Work with IMDbid
+TMDB_SERIE_SEARCH_BY_TMDBID = 'https://api.tmdb.org/3/tv/{id}?api_key=%s&append_to_response=credits,external_ids&language=en' % TMDB_API_KEY  # Direct TMDB tv id (anime-lists 'tmdbtv' attribute), full object unlike the find endpoint
 TMDB_SERIE_SEARCH_BY_TVDBID = "https://api.TheMovieDb.org/3/find/{id}?api_key=%s&external_source=tvdb_id&append_to_response=releases,credits,trailers,external_ids&language=en" % TMDB_API_KEY
 TMDB_CONFIG_URL             = 'https://api.tmdb.org/3/configuration?api_key=%s' % TMDB_API_KEY
 #TMDB_MOVIE_GENRE_LIST       = "https://api.TheMovieDb.org/3/genre/movie/list?api_key=%s&language=en" % TMDB_API_KEY
@@ -19,13 +20,14 @@ TMDB_CONFIG_URL             = 'https://api.tmdb.org/3/configuration?api_key=%s' 
 TMDB_MOVIE_IMAGES_URL       = 'https://api.tmdb.org/3/{mode}/{id}/images?api_key=%s' % TMDB_API_KEY
 
 ### ###
-def GetMetadata(media, movie, TVDBid, TMDbid, IMDbid):
+def GetMetadata(media, movie, TVDBid, TMDbid, IMDbid, TMDbTVid=''):
   Log.Info("=== TheMovieDb.GetMetadata() ===".ljust(157, '='))
   TheMovieDb_dict = {}
   TSDbid          = ""
-  
-  Log.Info("TVDBid: '{}', TMDbid: '{}', IMDbid: '{}'".format(TVDBid, TMDbid, IMDbid))
-  if   TMDbid:            url, filename = TMDB_MOVIE_SEARCH_BY_TMDBID.format(id=TMDbid), "TMDB-"+TMDbid+".json"
+
+  Log.Info("TVDBid: '{}', TMDbid: '{}', IMDbid: '{}', TMDbTVid: '{}'".format(TVDBid, TMDbid, IMDbid, TMDbTVid))
+  if   not movie and TMDbTVid.isdigit():  url, filename = TMDB_SERIE_SEARCH_BY_TMDBID.format(id=TMDbTVid), "TMDB_TV-"+TMDbTVid+".json"  # anime-lists 'tmdbtv': direct tv endpoint gives the full object (genres, studio, external_ids) unlike find-by-tvdbid
+  elif TMDbid:            url, filename = TMDB_MOVIE_SEARCH_BY_TMDBID.format(id=TMDbid), "TMDB-"+TMDbid+".json"
   elif IMDbid:            url, filename = TMDB_MOVIE_SEARCH_BY_TMDBID.format(id=IMDbid), "IMDb-"+IMDbid+".json"
   elif TVDBid.isdigit():  url, filename = TMDB_SERIE_SEARCH_BY_TVDBID.format(id=TVDBid), "TVDB-"+TVDBid+".json"
   else:                   return TheMovieDb_dict, TSDbid, TMDbid, IMDbid
@@ -35,7 +37,7 @@ def GetMetadata(media, movie, TVDBid, TMDbid, IMDbid):
   json           = common.LoadFile(filename=filename,               relativeDirectory=os.path.join('TheMovieDb', 'json'), url=url)
   config_dict    = common.LoadFile(filename="TMDB_CONFIG_URL.json", relativeDirectory="TheMovieDb",                       url=TMDB_CONFIG_URL, cache=CACHE_1MONTH)
   image_base_url = Dict(config_dict, 'images', 'secure_base_url')
-  if not json:  Log.Info("TMDB - url: failed to get json" + TMDB_MOVIE_SEARCH_BY_TMDBID.format(id=TMDbid))
+  if not json:  Log.Info("TMDB - url: failed to get json: " + url)
   else:  
     if   Dict(json, 'tv_results'   ):  json, mode = json['tv_results'   ][0], "tv"
     elif Dict(json, 'movie_results'):  json, mode = json['movie_results'][0], "movie"
@@ -55,7 +57,7 @@ def GetMetadata(media, movie, TVDBid, TMDbid, IMDbid):
     except:  pass
     if mode=='tv':   TSDbid = str(Dict(json, 'id'))
     elif not TMDbid: TMDbid = str(Dict(json, 'id'))
-    if not IMDbid:   IMDbid = Dict(json, 'imdb_id')
+    if not IMDbid:   IMDbid = Dict(json, 'imdb_id') or Dict(json, 'external_ids', 'imdb_id')  # /3/tv/ nests it under external_ids
     
     for studio in Dict(json, 'production_companies', default=[]):
       if studio['id'] <= json['production_companies'][0]['id']:
